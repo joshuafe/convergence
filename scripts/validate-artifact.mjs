@@ -23,7 +23,7 @@ assert.equal(
 );
 
 console.log("Artifact is valid ESM and exports default.fetch");
-for (const [pathname, contentType] of [["/", "text/html"], ["/lab/", "text/html"], ["/lab/app.js", "text/javascript"], ["/lab/engine.js", "text/javascript"], ["/lab/style.css", "text/css"], ["/lab/watch.html", "text/html"], ["/lab/watch.css", "text/css"]]) {
+for (const [pathname, contentType] of [["/", "text/html"], ["/relay/", "text/html"], ["/relay/app.js", "text/javascript"], ["/relay/voice.js", "text/javascript"], ["/relay/style.css", "text/css"], ["/lab/", "text/html"], ["/lab/app.js", "text/javascript"], ["/lab/engine.js", "text/javascript"], ["/lab/style.css", "text/css"], ["/lab/watch.html", "text/html"], ["/lab/watch.css", "text/css"]]) {
   const response = await workerModule.default.fetch(new Request("https://example.test" + pathname), {});
   assert.equal(response.status, 200, pathname + " must be served");
   assert(response.headers.get("Content-Type").startsWith(contentType));
@@ -32,7 +32,10 @@ for (const [pathname, contentType] of [["/", "text/html"], ["/lab/", "text/html"
 const redirect = await workerModule.default.fetch(new Request("https://example.test/lab"), {});
 assert.equal(redirect.status, 302);
 assert.equal(redirect.headers.get("Location"), "https://example.test/lab/");
-console.log("Original game and solo lab routes, module assets, and redirect are valid");
+const relayRedirect = await workerModule.default.fetch(new Request("https://example.test/relay?room=ABC234"), {});
+assert.equal(relayRedirect.status, 302);
+assert.equal(relayRedirect.headers.get("Location"), "https://example.test/relay/?room=ABC234");
+console.log("Original game, Translation Lab, and Word Relay assets and routes are valid");
 
 const walkthrough = await workerModule.default.fetch(new Request("https://example.test/lab/watch.html"), {});
 assert.match(walkthrough.headers.get("Content-Security-Policy"), /media-src 'self' https:\/\/joshuafe\.github\.io\/convergence\/media\//);

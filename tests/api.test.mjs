@@ -9,3 +9,39 @@ test('actual SQL CAS survives simultaneous joins, clues and votes; retries are i
   const votes=await Promise.all(tokens.slice(1).map(t=>call(DB,path+'/move',{type:'vote',epoch:active.epoch,requestId:crypto.randomUUID()},t)));assert(votes.every(x=>x.status===200));assert.equal((await call(DB,path,undefined,tokens[0])).data.room.phase,'solved');
 });
 test('duplicate join retry uses the same seat; expiry and cross-room credentials are enforced',async()=>{const DB=db(),made=await call(DB,'/api/rooms',{name:'One'}),code=made.data.room.code,path='/api/rooms/'+code;const body={name:'Two',requestId:crypto.randomUUID()};const a=await call(DB,path+'/join',body),b=await call(DB,path+'/join',body);assert.equal(a.data.token,b.data.token);assert.equal(b.data.room.players.length,2);const other=await call(DB,'/api/rooms',{name:'Other'});assert.equal((await call(DB,path,undefined,other.data.token)).status,401);DB.sqlite.prepare('UPDATE rooms SET expires=0 WHERE code=?').run(code);assert.equal((await call(DB,path,undefined,made.data.token)).status,404);});
+
+test('Word Relay keeps target words and voice signaling private to their intended seats', async () => {
+  const DB = db();
+  const { data: host } = await call(DB, '/api/rooms', { name: 'Guide', mode: 'relay' });
+  const path = '/api/rooms/' + host.room.code;
+  const join = name => call(DB, path + '/join', { name, mode: 'relay', requestId: crypto.randomUUID() });
+  const move = (token, type, fields = {}) => call(DB, path + '/move', {
+    requestId: crypto.randomUUID(), type, ...fields,
+  }, token);
+  const read = async token => (await call(DB, path, undefined, token)).data.room;
+  const { data: guesser } = await join('Guesser');
+  const { data: teammate } = await join('Teammate');
+  const { data: { room } } = await move(host.token, 'start');
+  const targets = room.relay.tiles.filter(tile => tile.target);
+  assert.equal(targets.length, 5);
+  assert((await read(guesser.token)).relay.tiles.every(tile => !Object.hasOwn(tile, 'target')));
+  const action = { epoch: room.epoch, step: room.relay.step, clue: 'association', count: 5 };
+  assert.equal((await move(guesser.token, 'clue', action)).status, 403);
+  assert.equal((await move(host.token, 'clue', action)).status, 200);
+  const guess = { epoch: room.epoch, step: room.relay.step + 1, word: targets[0].word };
+  const results = await Promise.all([move(guesser.token, 'guess', guess), move(teammate.token, 'guess', guess)]);
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  assert.equal((await read(teammate.token)).relay.targetsLeft, 4);
+
+  const hostSession = crypto.randomUUID(), guesserSession = crypto.randomUUID();
+  await move(host.token, 'voice-join', { session: hostSession });
+  await move(guesser.token, 'voice-join', { session: guesserSession });
+  const description = { type: 'offer', sdp: 'test description' };
+  assert.equal((await move(host.token, 'voice-signal', {
+    session: hostSession, to: guesser.room.me.id, toSession: guesserSession, description,
+  })).status, 200);
+  assert.deepEqual((await read(guesser.token)).voice.find(peer => peer.id === host.room.me.id).description, description);
+  assert((await read(teammate.token)).voice.every(peer => !peer.description));
+  await move(guesser.token, 'voice-join', { session: crypto.randomUUID() });
+  assert((await read(guesser.token)).voice.every(peer => !peer.description));
+});

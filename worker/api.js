@@ -10,7 +10,7 @@ export async function api(req,env){try{
   let body={};if(req.method==='POST'){const raw=await req.text();if(raw.length>8192)throw new GameError('Request is too large.',413);try{body=JSON.parse(raw);}catch{throw new GameError('Invalid request.');}}
   if(url.pathname==='/api/rooms'&&req.method==='POST'){
     const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let room;
-    for(let i=0;i<8;i++){const nums=crypto.getRandomValues(new Uint32Array(6));const code=[...nums].map(x=>chars[x%chars.length]).join('');room=createRoom(code,body.name);try{await env.DB.prepare('INSERT INTO rooms (code,state,revision,expires) VALUES (?,?,0,?)').bind(code,JSON.stringify(room),room.expires).run();break;}catch(e){if(i===7)throw e;}}
+    for(let i=0;i<8;i++){const nums=crypto.getRandomValues(new Uint32Array(6));const code=[...nums].map(x=>chars[x%chars.length]).join('');room=createRoom(code,body.name,body.mode);try{await env.DB.prepare('INSERT INTO rooms (code,state,revision,expires) VALUES (?,?,0,?)').bind(code,JSON.stringify(room),room.expires).run();break;}catch(e){if(i===7)throw e;}}
     // Bounded expiry cleanup; requests always enforce the expiry even before deletion.
     await env.DB.prepare('DELETE FROM rooms WHERE code IN (SELECT code FROM rooms WHERE expires < ? LIMIT 20)').bind(Date.now()).run();
     return reply(req,{token:room.players[0].token,room:view(room,room.players[0].token)},201);
@@ -24,6 +24,7 @@ export async function api(req,env){try{
     if(req.method==='GET'&&!operation)return reply(req,{room:view(room,token,row.revision)});
     if(req.method!=='POST')throw new GameError('Method not allowed.',405);
     if(!['join','move'].includes(operation))throw new GameError('Unknown action.',404);
+    if(operation==='join'&&(room.mode==='relay')!==(body.mode==='relay'))throw new GameError('That code belongs to a different game.',409);
     const requestId=String(body.requestId||'');if(requestId.length<8||requestId.length>100)throw new GameError('A move needs a request ID.');
     const existing=room.processed.find(x=>x.id===requestId);
     if(existing){const sessionToken=operation==='join'?room.players.find(p=>p.id===existing.player)?.token:token;return reply(req,{...(operation==='join'?{token:sessionToken}:{}),room:view(room,sessionToken,row.revision)});}

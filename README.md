@@ -24,6 +24,14 @@ The new engine and UI are in `web/lab/` and build to `docs/lab/`; the existing h
 
 The screens are served by GitHub Pages. Rooms, moves, voting, and private evidence use a separate Cloudflare Worker and D1 database hosted through Sites. This is actual networked multiplayer; local storage is only used to resume the current tab's seat.
 
+## Word Relay — multiplayer playtest
+
+Run `npm run dev`, then open `http://127.0.0.1:4173/relay/`. Create a room and share its invitation with your group. Use separate browsers or profiles when testing on one computer. For remote play, serve the frontend and room API together over HTTPS.
+
+Word Relay supports exactly two, three, or four players. Each board has sixteen words and five hidden targets. The guide sees the targets and gives a one-word clue plus the number of targets it links. Everyone else discusses and guesses together. A decoy, a pass, or using the clue's full guess allowance ends the turn. The team has four clues to find all five targets, with no timer. The guide rotates when the host deals a new board.
+
+Select **Join voice** to talk and grant microphone access when prompted. **Mute** keeps you in the voice call. Voice uses direct WebRTC connections with STUN. Some networks require a TURN relay for voice to connect. Rooms and moves use the existing room service.
+
 ## Try it with your family
 
 1. Open the game on your computer. Choose a nickname and **Open a new room**.
