@@ -98,3 +98,10 @@ The test suite covers all six rounds at 2, 3, and 4 players; concurrent database
 All rounds have twelve unique board words and four evidence triples. Each individual perspective has at least two authored alternative board candidates; the alternatives are discussion possibilities, not claims that every evidence word literally defines each decoy. No evidence triple prints the answer.
 
 </details>
+
+
+## Project Parallax playtest
+
+Budapest’s **The Missing Minute** uses four seats, with an agent and handler for each agency. Each pair follows a different lead. Both teams can talk on one shared line, then lock private orders that resolve together.
+
+Run `npm run dev` and open **/parallax/** for local play. The build places its browser files in `docs/parallax/` for GitHub Pages and bundles `/api/parallax/rooms` into the existing room Worker. The new rooms use the existing D1 binding and expire after 24 hours. For separated players, use one shared call so both teams hear the same conversation.

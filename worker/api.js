@@ -1,9 +1,10 @@
 import {createRoom,joinRoom,getPlayer,act,view,GameError} from './game.js';
+import {parallaxApi} from './parallax.js';
 const allowedOrigins=new Set(['https://joshuafe.github.io','https://convergence-family-table.joshuaf.chatgpt.site']);
 function headers(req){const origin=req.headers.get('Origin');return {'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin',...(allowedOrigins.has(origin)?{'Access-Control-Allow-Origin':origin}:{}),'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS','X-Content-Type-Options':'nosniff'};}
 const reply=(req,data,status=200)=>new Response(JSON.stringify(data),{status,headers:headers(req)});
 export async function api(req,env){try{
-  const url=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{status:204,headers:headers(req)});
+  const url=new URL(req.url);if(url.pathname.startsWith('/api/parallax/'))return parallaxApi(req,env);if(req.method==='OPTIONS')return new Response(null,{status:204,headers:headers(req)});
   if(url.pathname==='/api/health')return reply(req,{ok:!!env.DB,transport:'shared-d1-polling',pollMs:900});
   if(!env.DB)throw new GameError('The shared room service is unavailable. Please try again shortly.',503);
   if(req.method==='POST'&&Number(req.headers.get('Content-Length')||0)>8192)throw new GameError('Request is too large.',413);

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131d22">
+  <meta name="description" content="A four-player Cold War investigation set in Budapest in 1979.">
+  <title>Project Parallax</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="./" aria-label="Project Parallax home">
+      <span class="mark" aria-hidden="true"></span>Project Parallax
+    </a>
+    <div class="masthead-right">
+      <span class="site-date">Budapest · 1979</span>
+      <button class="text-button" id="open-context" type="button">Historical context</button>
+    </div>
+  </header>
+  <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+  <main id="app"></main>
+  <dialog id="context" aria-labelledby="context-title">
+    <form method="dialog" class="dialog-close"><button type="submit" class="text-button">Close</button></form>
+    <p class="eyebrow">Central Europe · Autumn 1979</p>
+    <h2 id="context-title">Budapest behind the Iron Curtain</h2>
+    <p>Hungary was a Warsaw Pact member under János Kádár. In Budapest, trams crossed the Danube between Buda and Pest. Western diplomats and visitors moved through a city where Hungarian state security monitored foreign contacts.</p>
+    <h3>The mission</h3>
+    <p>The missing engineer, border incident, recording, and people in this operation are fictional. The districts and routes form a condensed game map.</p>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
