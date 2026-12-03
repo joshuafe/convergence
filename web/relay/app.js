@@ -3,6 +3,7 @@ import { createVoice } from './voice.js';
 const api = location.hostname.endsWith('.github.io') ? 'https://convergence-family-table.joshuaf.chatgpt.site' : '';
 const root = document.querySelector('#relay-app');
 const notice = document.querySelector('#notice');
+const announcement = document.querySelector('#relay-announcement');
 const key = 'parallax-relay-seat';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -34,8 +35,18 @@ function accept(data) {
   code = room.code;
   token = data.token || token;
   sessionStorage.setItem(key, JSON.stringify({ code, token }));
-  if (previous?.revision !== room.revision) render();
+  const newBoard = !previous || room.code !== previous.code || room.epoch !== previous.epoch;
+  const newMove = !newBoard && room.relay?.step !== previous.relay?.step;
+  if (newBoard || newMove || room.phase !== previous.phase || room.host !== previous.host ||
+      JSON.stringify(room.players) !== JSON.stringify(previous.players)) {
+    render({
+      dealt: newBoard && room.phase === 'clue' && room.relay.step === 0,
+      arriving: newMove && previous.phase === 'clue' && room.phase === 'guess',
+      revealed: newMove ? room.relay?.last?.word : undefined,
+    });
+  }
   voice.sync(room);
+  renderVoice();
 }
 
 async function send(type, fields = {}) {
@@ -69,7 +80,8 @@ function renderVoice() {
   const status = panel.querySelector('span');
   const toggle = panel.querySelector('[data-action="voice-toggle"]');
   const mute = panel.querySelector('[data-action="voice-mute"]');
-  status.textContent = voice.enabled ? voice.connected + ' connected' + (voice.unavailable ? ' · A voice connection could not be established.' : voice.waiting > voice.connected ? ' · connecting to players…' : '') : 'Microphone off';
+  const message = voice.enabled ? voice.connected + ' connected' + (voice.unavailable ? ' · A voice connection could not be established.' : voice.waiting > voice.connected ? ' · connecting to players…' : '') : 'Microphone off';
+  if (status.textContent !== message) status.textContent = message;
   toggle.disabled = voice.pending;
   toggle.textContent = voice.enabled ? 'Leave voice' : 'Join voice';
   mute.hidden = !voice.enabled;
@@ -153,16 +165,16 @@ function lobbyMarkup(host, invite) {
   </div>`;
 }
 
-function tileMarkup(tile, guessing) {
+function tileMarkup(tile, guessing, revealed) {
   const label = tile.checked ? (tile.target ? 'Found' : 'Decoy') : tile.target ? 'Target' : '';
   const state = tile.checked ? (tile.target ? 'target found' : 'miss') : tile.target ? 'target unguessed' : '';
   const symbol = label === 'Found' ? '✓' : label === 'Decoy' ? '×' : '◆';
-  return `<button class="tile ${state}" data-word="${esc(tile.word)}" ${!guessing || tile.checked ? 'disabled' : ''}>
+  return `<button class="tile ${state}${revealed ? ' just-revealed' : ''}" data-word="${esc(tile.word)}" ${!guessing || tile.checked ? 'disabled' : ''}>
     <span class="tile-word">${esc(tile.word)}</span>${label ? `<small><span aria-hidden="true">${symbol}</span> ${label}</small>` : ''}
   </button>`;
 }
 
-function boardMarkup(host) {
+function boardMarkup(host, { dealt, arriving, revealed }) {
   const relay = room.relay;
   const guide = room.players.find(player => player.id === relay.guide);
   const guiding = guide.id === room.me.id;
@@ -174,9 +186,11 @@ function boardMarkup(host) {
     room.phase === 'guess' ? (guiding ? 'Your teammates are guessing.' : `${relay.remaining} ${relay.remaining === 1 ? 'guess' : 'guesses'} left this turn.`) :
     guiding ? 'Give a one-word clue for one or more highlighted targets.' : `Waiting for ${guide.name} to give a clue.`;
   const targetsFound = 5 - relay.targetsLeft;
-  const clue = room.phase === 'guess' ? `<div class="clue">
-    <div><span class="kicker">Current clue</span><strong>${esc(relay.clue.word)}</strong></div>
-    <span class="clue-count"><b>${relay.clue.count}</b> ${relay.clue.count === 1 ? 'target' : 'targets'}</span>
+  const clue = room.phase === 'guess' ? `<div class="clue-dock">
+    <div class="clue clue-live${arriving ? ' clue-arriving' : ''}">
+      <div><span class="kicker">Current clue</span><strong>${esc(relay.clue.word)}</strong></div>
+      <span class="clue-count"><b>${relay.clue.count}</b> ${relay.clue.count === 1 ? 'target' : 'targets'}</span>
+    </div>
   </div>` : '';
   return `<div class="room-layout">
     <div class="room-heading">
@@ -192,11 +206,11 @@ function boardMarkup(host) {
     <div class="play-grid">
       <section class="game-board" aria-label="Word board">
         ${clue}
-        <div class="board-status ${finished ? 'finished' : ''}">
+        <div class="board-status ${finished ? `finished ${room.phase}` : ''}">
           <p class="guide-name">Guide <strong>${esc(guide.name)}${guiding ? ' (you)' : ''}</strong></p>
-          <p id="game-status" role="status" tabindex="-1">${last ? `<strong>${esc(last)}</strong> ` : ''}${esc(status)}</p>
+          <p id="game-status" tabindex="-1">${last ? `<strong>${esc(last)}</strong> ` : ''}${esc(status)}</p>
         </div>
-        <div class="board">${relay.tiles.map(tile => tileMarkup(tile, guessing)).join('')}</div>
+        <div class="board${dealt ? ' dealing' : ''}">${relay.tiles.map(tile => tileMarkup(tile, guessing, tile.word === revealed)).join('')}</div>
         ${guiding && room.phase === 'clue' ? `<form id="clue-form" class="clue-form">
           <div class="clue-input"><label for="clue">One-word clue</label><input id="clue" name="clue" required maxlength="32" autocomplete="off"></div>
           <div><label for="count">Linked targets</label><select id="count" name="count">${Array.from({ length: relay.targetsLeft }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div>
@@ -215,7 +229,7 @@ function boardMarkup(host) {
   </div>`;
 }
 
-function render() {
+function render(effects = {}) {
   const focus = document.activeElement;
   const within = root.contains(focus);
   const selection = within && focus.tagName === 'INPUT' && focus.selectionStart !== null
@@ -230,7 +244,7 @@ function render() {
     const invite = new URL(location.pathname, location.origin);
     invite.searchParams.set('room', room.code);
     root.innerHTML = lobbyMarkup(room.host === room.me.id, invite);
-  } else root.innerHTML = boardMarkup(room.host === room.me.id);
+  } else root.innerHTML = boardMarkup(room.host === room.me.id, effects);
   if (!room) {
     if (oldName !== undefined) root.querySelector('#nickname').value = oldName;
     if (oldCode !== undefined) root.querySelector('#room-code').value = oldCode;
@@ -239,7 +253,10 @@ function render() {
   const count = root.querySelector('#count');
   if (input && oldDraft !== undefined) input.value = oldDraft;
   if (count && oldCount <= count.options.length && oldCount) count.value = oldCount;
-  renderVoice();
+  const status = root.querySelector('#game-status')?.textContent;
+  const activeClue = room?.phase === 'guess' ? room.relay.clue : null;
+  const message = [activeClue && `Clue: ${activeClue.word}, ${activeClue.count} ${activeClue.count === 1 ? 'target' : 'targets'}.`, status].filter(Boolean).join(' ');
+  if (announcement && announcement.textContent !== message) announcement.textContent = message;
   if (!within) return;
   const replacement = focus.id ? document.getElementById(focus.id) :
     [...root.querySelectorAll('button')].find(button =>
