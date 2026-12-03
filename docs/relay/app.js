@@ -196,16 +196,18 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
     <div class="room-heading">
       <div><p class="kicker">Room <span class="room-code">${esc(room.code)}</span></p>
       <h1>Board ${room.round}</h1></div>
-      <div class="board-progress">
-        <span>Clue ${relay.turn} of ${relay.turns}</span>
-        <span class="progress-dots" aria-hidden="true">${Array.from({ length: 5 }, (_, index) =>
-          `<i class="${index < targetsFound ? 'filled' : ''}"></i>`).join('')}</span>
-        <span>${targetsFound} of 5 found</span>
-      </div>
     </div>
     <div class="play-grid">
       <section class="game-board" aria-label="Word board">
-        ${clue}
+        <div class="city-card" data-turn="${relay.turn}">
+          <div class="board-progress">
+            <span>Clue ${relay.turn} of ${relay.turns}</span>
+            <span class="progress-dots" aria-hidden="true">${Array.from({ length: 5 }, (_, index) =>
+              `<i class="${index < targetsFound ? 'filled' : ''}"></i>`).join('')}</span>
+            <span>${targetsFound} of 5 found</span>
+          </div>
+          ${clue}
+        </div>
         <div class="board-status ${finished ? `finished ${room.phase}` : ''}">
           <p class="guide-name">Guide <strong>${esc(guide.name)}${guiding ? ' (you)' : ''}</strong></p>
           <p id="game-status" tabindex="-1">${last ? `<strong>${esc(last)}</strong> ` : ''}${esc(status)}</p>
