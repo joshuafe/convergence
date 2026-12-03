@@ -106,7 +106,6 @@ function entryMarkup() {
         <h1>Word Relay</h1>
         <p>Give a clue. Find five hidden words in four turns. Play together with 2–4 people.</p>
       </div>
-      <div class="table-art" aria-hidden="true"></div>
     </section>
     <section class="entry-panel" aria-label="Create or join a room">
       <h2>Get the table together</h2>
@@ -160,7 +159,7 @@ function lobbyMarkup(host, invite) {
       </div>
     </div>
     <details class="rules"><summary>How to play</summary>
-      <p>One player guides each board. The guide gives a word and the number of targets it points to. Everyone else discusses the clue and guesses together. A decoy or pass ends the turn. The guide changes on the next board.</p>
+      <p>The guide gives a clue of one or two words and says how many targets it links. Aim for at least two targets before the final clue. If one target remains when a turn ends, the next clue is your last. A decoy or pass ends the turn.</p>
     </details>
   </div>`;
 }
@@ -180,11 +179,13 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
   const guiding = guide.id === room.me.id;
   const finished = ['won', 'lost'].includes(room.phase);
   const guessing = !guiding && room.phase === 'guess';
+  const finalClue = relay.turn === relay.turns;
+  const minimum = relay.minimumTargets ?? 1;
   const last = relay.last?.word ? `${relay.last.word} was ${relay.last.type === 'target' ? 'a target' : 'a decoy'}.` :
     relay.last?.type === 'pass' ? 'The group passed.' : '';
   const status = finished ? (room.phase === 'won' ? 'You found all five words.' : 'You ran out of clues.') :
     room.phase === 'guess' ? (guiding ? 'Your teammates are guessing.' : `${relay.remaining} ${relay.remaining === 1 ? 'guess' : 'guesses'} left this turn.`) :
-    guiding ? 'Give a one-word clue for one or more highlighted targets.' : `Waiting for ${guide.name} to give a clue.`;
+    guiding ? (finalClue ? 'Use your final clue to reach the remaining targets.' : 'Link at least two highlighted targets.') : `Waiting for ${guide.name} to give a clue.`;
   const targetsFound = 5 - relay.targetsLeft;
   const clue = room.phase === 'guess' ? `<div class="clue-dock">
     <div class="clue clue-live${arriving ? ' clue-arriving' : ''}">
@@ -199,9 +200,9 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
     </div>
     <div class="play-grid">
       <section class="game-board" aria-label="Word board">
-        <div class="city-card" data-turn="${relay.turn}">
+        <div class="city-card${finalClue ? ' final-clue' : ''}">
           <div class="board-progress">
-            <span>Clue ${relay.turn} of ${relay.turns}</span>
+            <span class="clue-stage">${finalClue ? 'Final clue' : `Clue ${relay.turn} of ${relay.turns}`}</span>
             <span class="progress-dots" aria-hidden="true">${Array.from({ length: 5 }, (_, index) =>
               `<i class="${index < targetsFound ? 'filled' : ''}"></i>`).join('')}</span>
             <span>${targetsFound} of 5 found</span>
@@ -214,8 +215,8 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
         </div>
         <div class="board${dealt ? ' dealing' : ''}">${relay.tiles.map(tile => tileMarkup(tile, guessing, tile.word === revealed)).join('')}</div>
         ${guiding && room.phase === 'clue' ? `<form id="clue-form" class="clue-form">
-          <div class="clue-input"><label for="clue">One-word clue</label><input id="clue" name="clue" required maxlength="32" autocomplete="off"></div>
-          <div><label for="count">Linked targets</label><select id="count" name="count">${Array.from({ length: relay.targetsLeft }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div>
+          <div class="clue-input"><label for="clue">Clue (1–2 words)</label><input id="clue" name="clue" required maxlength="32" autocomplete="off"></div>
+          <div><label for="count">Linked targets</label><select id="count" name="count">${Array.from({ length: relay.targetsLeft - minimum + 1 }, (_, i) => `<option>${i + minimum}</option>`).join('')}</select></div>
           <button class="primary">Give clue</button></form>` : ''}
         <div class="actions board-actions">
           ${guessing ? '<button class="secondary" data-action="pass">Pass remaining guesses</button>' : ''}
@@ -241,6 +242,8 @@ function render(effects = {}) {
   const entry = root.querySelector('#entry');
   const oldName = entry?.elements.namedItem('name').value;
   const oldCode = entry?.elements.namedItem('code').value;
+  document.body.dataset.scene = room ? 'coast' : 'terrace';
+  document.body.dataset.turn = room?.relay?.turn ?? 1;
   if (!room) root.innerHTML = entryMarkup();
   else if (room.phase === 'lobby') {
     const invite = new URL(location.pathname, location.origin);
@@ -254,7 +257,7 @@ function render(effects = {}) {
   const input = root.querySelector('#clue');
   const count = root.querySelector('#count');
   if (input && oldDraft !== undefined) input.value = oldDraft;
-  if (count && oldCount <= count.options.length && oldCount) count.value = oldCount;
+  if (count && [...count.options].some(option => option.value === oldCount)) count.value = oldCount;
   const status = root.querySelector('#game-status')?.textContent;
   const activeClue = room?.phase === 'guess' ? room.relay.clue : null;
   const message = [activeClue && `Clue: ${activeClue.word}, ${activeClue.count} ${activeClue.count === 1 ? 'target' : 'targets'}.`, status].filter(Boolean).join(' ');

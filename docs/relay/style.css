@@ -13,11 +13,41 @@
 }
 * { box-sizing: border-box; }
 body {
+  --scene-photo: url("./assets/coast-hero.webp");
+  --scene-position: 83% 50%;
+  --scene-luminance: 1;
+  --scene-saturation: .96;
+  isolation: isolate;
   min-width: 0;
   min-height: 100vh;
   margin: 0;
-  background: radial-gradient(ellipse at 14% 0%, #293f48 0, #14212b 60%);
+  background: #14212b;
 }
+body::before, body::after {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+}
+body::before {
+  z-index: -2;
+  background: var(--scene-photo) var(--scene-position) / cover no-repeat;
+  filter: brightness(var(--scene-luminance)) saturate(var(--scene-saturation));
+}
+body::after {
+  z-index: -1;
+  background: linear-gradient(0deg, #101820f7 2%, #101820c2 43%, #10182016 80%);
+}
+body[data-scene="coast"] {
+  --scene-photo: url("./assets/coast-clue.webp");
+  --scene-position: 91% 55%;
+}
+body[data-scene="coast"]::after {
+  background: linear-gradient(0deg, #101820b5, #10182049 54%, #10182054);
+}
+body[data-turn="2"] { --scene-luminance: .91; --scene-saturation: .91; }
+body[data-turn="3"] { --scene-luminance: .79; --scene-saturation: .85; }
+body[data-turn="4"] { --scene-luminance: .68; --scene-saturation: .76; }
 [hidden] { display: none !important; }
 .visually-hidden {
   position: absolute;
@@ -67,7 +97,7 @@ input, select {
 .primary:disabled, .secondary:disabled { border-color: #bbc3bc; background: #e2e7df; color: #55615d; }
 .topbar {
   border-bottom: 1px solid #56656b5c;
-  background: #14212b;
+  background: #14212be5;
 }
 .topbar-inner {
   display: flex;
@@ -124,31 +154,13 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   color: #52341e;
 }
 .landing, .room-layout { display: grid; gap: .88rem; margin-top: clamp(.8rem, 3vw, 2.25rem); }
-.landing { align-items: stretch; }
-.game-intro {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
-  min-width: 0;
-  min-height: clamp(21rem, 82vw, 35rem);
-  overflow: hidden;
-  border: 1px solid #82909671;
-  border-radius: var(--radius);
-  background: #395463;
+.landing {
+  width: min(100%, 30rem);
+  gap: clamp(.95rem, 3vw, 1.5rem);
+  padding-top: clamp(5rem, 22svh, 11rem);
 }
-.table-art {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background:
-    linear-gradient(0deg, #16222af5, #172631c6 24%, #1834412b 60%, transparent 82%),
-    url("./assets/coast-hero.webp") 52% center / cover #395463;
-}
-.intro-copy { padding: clamp(1rem, 4.8vw, 3rem); }
+.intro-copy { text-shadow: 0 .08em .35em #0e1723d9; }
 .intro-copy h1 {
-  max-width: 10ch;
   margin: .22rem 0 .56rem;
   color: #fff8ed;
   font-size: clamp(2.75rem, 9vw, 5.85rem);
@@ -173,7 +185,11 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   background: var(--paper);
   color: var(--ink);
 }
-.entry-panel { padding: clamp(1rem, 3.5vw, 2rem); }
+.entry-panel {
+  width: min(100%, 24rem);
+  padding: clamp(1rem, 2.8vw, 1.7rem);
+  box-shadow: 0 .65rem 2rem #1016226e;
+}
 .entry-panel h2, .panel h2 { margin-bottom: .72rem; }
 #entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: .52rem; }
 #entry > button { margin-top: .34rem; }
@@ -194,6 +210,7 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .62rem 1rem;
+  text-shadow: 0 .08em .33em #101725;
 }
 .room-heading h1 { margin-top: .18rem; }
 .seat-count, .board-progress { color: #cfddda; font-size: .86rem; font-weight: 650; }
@@ -236,7 +253,7 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
 .invite-code { color: #223140; font-size: 1.72rem; line-height: 1.25; }
 .invite-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem; margin-top: .65rem; }
 .invite { color: var(--slate); font-size: .83rem; text-overflow: ellipsis; }
-.rules { padding: .57rem .79rem; border: 1px solid #698487; border-radius: .55rem; }
+.rules { padding: .57rem .79rem; border: 1px solid #698487; border-radius: .55rem; background: #14212bdf; }
 .rules summary { padding: .12rem 0; color: #d2e8e0; font-weight: 700; cursor: pointer; }
 .rules p { max-width: 60ch; margin-top: .34rem; color: #e1e9e7; }
 .voice-panel {
@@ -258,58 +275,26 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
 
 .game-board {
   min-width: 0;
-  padding: clamp(.48rem, 2.1vw, 1.25rem);
-  border: 1px solid #8b6852;
-  border-radius: var(--radius);
   color: #f9f5ee;
-  background: linear-gradient(155deg, #29170f5c, #1b130fb5),
-    url("./assets/walnut.webp") center / cover #412d25;
-  box-shadow: 0 1.15rem 2.45rem #0a141b59, inset 0 1px #c5997a5c;
 }
 .game-board :focus-visible { outline-color: #f9cea9; outline-offset: .13rem; }
 .city-card {
-  --city-luminance: 1;
-  --city-saturation: .93;
-  position: relative;
-  isolation: isolate;
   display: grid;
   grid-template-rows: auto 1fr;
   align-items: end;
-  min-height: clamp(5.9rem, 16vw, 10.65rem);
   margin-bottom: .62rem;
-  overflow: hidden;
-  padding: clamp(.59rem, 2.15vw, 1.2rem);
+  padding: clamp(.65rem, 1.8vw, 1.12rem);
   border: 1px solid #9eb0b397;
   border-radius: .62rem;
   color: #fff9f0;
-  background: #243c4b;
+  background: linear-gradient(106deg, #132331f2, #172a37b8);
   box-shadow: 0 .2rem .55rem #1d10083f;
 }
-.city-card::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: url("./assets/coast-clue.webp") center 54% / cover #426678;
-  filter: brightness(var(--city-luminance)) saturate(var(--city-saturation));
-  content: "";
-}
-.city-card::after {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background:
-    linear-gradient(92deg, #13232fea 0%, #152631c4 35%, #172b3c33 78%, #182f3c14),
-    linear-gradient(0deg, #101b2764, transparent 62%);
-  content: "";
-}
-.city-card[data-turn="2"] { --city-luminance: .91; --city-saturation: .9; }
-.city-card[data-turn="3"] { --city-luminance: .82; --city-saturation: .82; }
-.city-card[data-turn="4"] { --city-luminance: .72; --city-saturation: .76; }
+.city-card.final-clue { border-color: #f4bd9a; }
+.final-clue .clue-stage { color: #ffd0ae; }
 .city-card .board-progress {
   justify-self: start;
-  padding: .22rem .48rem;
-  border-radius: .31rem;
-  background: #142532e8;
+  padding: .1rem 0;
   color: #edf4ef;
   font-size: clamp(.74rem, 2.6vw, .83rem);
   font-variant-numeric: tabular-nums;
@@ -320,7 +305,7 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: .45rem .65rem;
-  padding-top: .25rem;
+  padding-top: .5rem;
 }
 .clue > div { min-width: 0; }
 .clue .kicker { color: #cce8de; }
@@ -368,7 +353,12 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(.26rem, 1.4vw, .68rem);
-  padding-bottom: .13rem;
+  padding: clamp(.48rem, 2.1vw, 1.25rem);
+  border: 1px solid #8b6852;
+  border-radius: var(--radius);
+  background: linear-gradient(155deg, #29170f5c, #1b130fb5),
+    url("./assets/walnut.webp") center / cover #412d25;
+  box-shadow: 0 1.15rem 2.45rem #0a141b59, inset 0 1px #c5997a5c;
 }
 .tile {
   display: grid;
@@ -407,13 +397,16 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
 .game-board .primary:hover:not(:disabled) { background: #ffdbc2; }
 .game-board .secondary { border-color: #d0b3a0; background: #efe4d9; color: #3b2c24; }
 .game-board .secondary:hover:not(:disabled) { background: #fff2e4; }
-.game-board .quiet { color: #f8e9dc; }
+.game-board .quiet { border-color: #9eb0b397; background: #14212be8; color: #f8e9dc; }
 .clue-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: .5rem;
   margin-top: .8rem;
+  padding: .62rem .72rem .68rem;
+  border-radius: .6rem;
+  background: #14212bed;
 }
 .clue-form label { margin-bottom: .16rem; }
 .clue-form button { grid-column: 1 / -1; justify-self: start; }
@@ -426,16 +419,21 @@ main { width: min(calc(100% - 1.5rem), 75rem); margin: 0 auto 2.35rem; }
   .clue-form button { grid-column: auto; }
 }
 @media (min-width: 52rem) {
-  .landing { grid-template-columns: minmax(0, 1.8fr) minmax(17rem, 1fr); gap: 1.15rem; }
-  .entry-panel { align-self: center; }
-  .table-art {
-    background-image: linear-gradient(0deg, #13212cf5, #142631a8 22%, #152a3915 65%, transparent 85%),
-      url("./assets/coast-hero.webp");
+  body, body[data-scene="coast"] { --scene-position: center; }
+  body::after {
+    background: linear-gradient(90deg, #0e1725c2, #0e17254a 48%, transparent 83%),
+      linear-gradient(0deg, #0e17256b, transparent 45%);
   }
+  body[data-scene="coast"]::after {
+    background: linear-gradient(90deg, #10182054, transparent 68%),
+      linear-gradient(0deg, #1018208c, transparent 63%);
+  }
+  .landing { padding-top: clamp(2.5rem, 13svh, 9rem); }
   .lobby-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .play-grid { grid-template-columns: minmax(0, 1fr) minmax(16rem, .39fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  body::before { transition: filter .65s ease; }
   .tile { transition: transform 125ms ease, background-color 125ms ease; }
   .tile:not(:disabled):active { transform: translateY(.085rem); }
   .clue-arriving { animation: relay-card-slide .45s cubic-bezier(.2, .7, .25, 1) both; }

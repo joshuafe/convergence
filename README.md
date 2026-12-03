@@ -28,7 +28,7 @@ The screens are served by GitHub Pages. Rooms, moves, voting, and private eviden
 
 Run `npm run dev`, then open `http://127.0.0.1:4173/relay/`. Create a room and share its invitation with your group. Use separate browsers or profiles when testing on one computer. For remote play, serve the frontend and room API together over HTTPS.
 
-Word Relay supports exactly two, three, or four players. Each board has sixteen words and five hidden targets. The guide sees the targets and gives a one-word clue plus the number of targets it links. Everyone else discusses and guesses together. A decoy, a pass, or using the clue's full guess allowance ends the turn. The team has four clues to find all five targets, with no timer. The guide rotates when the host deals a new board.
+Word Relay supports two to four players. Each board has sixteen words and five hidden targets. The guide gives a one- or two-word clue and the number of targets it links. The first three clues must link at least two targets. The fourth can link just one. If one target remains when a turn ends, the team goes straight to the final clue. Everyone else discusses and guesses together. A decoy, a pass, or using the clue's full guess allowance ends the turn. There is no timer. The guide rotates when the host deals a new board.
 
 The word bank is hand-curated for family play, with familiar concrete words, words with several everyday meanings, and a few stretch words. The server mixes topics on each board and skips the previous board's words when it deals again. The groups control variety and stay off the board.
 

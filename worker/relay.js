@@ -3,6 +3,7 @@ import { relayWordGroups } from './relay-words.js';
 const relayBoardSize = 16;
 const relayTurns = 4;
 const relayTargetCount = 5;
+const relayClueWord = /^\p{L}+(?:[-’']\p{L}+)*$/u;
 
 function relayShuffle(items) {
   const result = [...items];
@@ -37,6 +38,19 @@ export function dealRelay(room) {
   };
 }
 
+function countRelayTargets(relay) {
+  return relay.tiles.filter(tile => tile.target && !tile.checked).length;
+}
+
+function currentRelayTurn(room, targetsLeft) {
+  // Older rooms may already be waiting for a clue with only one target left.
+  return room.phase === 'clue' && targetsLeft === 1 ? relayTurns : room.relay.turn;
+}
+
+function minimumRelayTargets(turn) {
+  return turn === relayTurns ? 1 : 2;
+}
+
 function endRelayTurn(room) {
   const relay = room.relay;
   relay.remaining = 0;
@@ -44,7 +58,7 @@ function endRelayTurn(room) {
     room.phase = 'lost';
     return;
   }
-  relay.turn++;
+  relay.turn = countRelayTargets(relay) === 1 ? relayTurns : relay.turn + 1;
   room.phase = 'clue';
 }
 
@@ -61,11 +75,17 @@ export function actRelay(room, player, action, requireMove) {
   requireMove(action.step === relay.step, 'The board changed. Choose your move again.', 409);
   if (action.type === 'clue') {
     requireMove(room.phase === 'clue' && player.id === relay.guide, 'Only the guide can give a clue now.', 403);
-    const word = typeof action.clue === 'string' ? action.clue.trim() : '';
-    requireMove(/^\p{L}+(?:[-’']\p{L}+)*$/u.test(word) && word.length <= 32, 'Enter one word of up to 32 characters.');
-    requireMove(!relay.tiles.some(tile => tile.word === word.toUpperCase()), 'Choose a clue outside the board.');
-    const targetsLeft = relay.tiles.filter(tile => tile.target && !tile.checked).length;
+    const word = typeof action.clue === 'string' ? action.clue.trim().replace(/\s+/g, ' ') : '';
+    const words = word.split(' ');
+    requireMove(word.length <= 32 && words.length <= 2 && words.every(token => relayClueWord.test(token)),
+      'Enter one or two words, up to 32 characters in total.');
+    const clueTokens = words.map(token => token.toUpperCase());
+    requireMove(!relay.tiles.some(tile => clueTokens.includes(tile.word)), 'Choose a clue without any words on the board.');
+    const targetsLeft = countRelayTargets(relay);
+    const turn = currentRelayTurn(room, targetsLeft);
     requireMove(Number.isInteger(action.count) && action.count >= 1 && action.count <= targetsLeft, 'Choose how many remaining targets your clue points to.');
+    requireMove(action.count >= minimumRelayTargets(turn), 'Link at least two targets before the final clue.');
+    relay.turn = turn;
     relay.clue = { word, count: action.count };
     relay.remaining = action.count;
     relay.last = null;
@@ -120,6 +140,8 @@ export function actRelayVoice(room, player, action, requireMove) {
 export function viewRelay(room, player, revision) {
   const active = room.phase !== 'lobby';
   const relay = active ? room.relay : null;
+  const targetsLeft = relay && countRelayTargets(relay);
+  const turn = relay && currentRelayTurn(room, targetsLeft);
   const showKey = relay && (relay.guide === player.id || ['won', 'lost'].includes(room.phase));
   return {
     mode: 'relay', code: room.code, host: room.host, revision, epoch: room.epoch,
@@ -135,9 +157,9 @@ export function viewRelay(room, player, revision) {
         ? { description: signal.description } : {}) }];
     }),
     relay: relay && {
-      guide: relay.guide, turn: relay.turn, turns: relayTurns, step: relay.step,
+      guide: relay.guide, turn, turns: relayTurns, step: relay.step, minimumTargets: minimumRelayTargets(turn),
       clue: relay.clue, remaining: relay.remaining, last: relay.last,
-      targetsLeft: relay.tiles.filter(tile => tile.target && !tile.checked).length,
+      targetsLeft,
       tiles: relay.tiles.map(({ word, target, checked }) => ({
         word, checked, ...(showKey || checked ? { target } : {}),
       })),
