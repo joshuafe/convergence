@@ -76,69 +76,181 @@ function renderVoice() {
   mute.textContent = voice.muted ? 'Unmute' : 'Mute';
 }
 
+function voiceControls() {
+  return `<section id="relay-voice" class="voice-panel" aria-label="Voice chat">
+    <div><h2>Room voice</h2><span class="voice-status" role="status"></span></div>
+    <div class="actions">
+      <button class="secondary" data-action="voice-toggle">Join voice</button>
+      <button class="secondary" data-action="voice-mute" hidden>Mute</button>
+    </div>
+  </section>`;
+}
+
+function entryMarkup() {
+  return `<div class="landing">
+    <section class="game-intro">
+      <div class="intro-copy">
+        <p class="kicker">A cooperative word game</p>
+        <h1>Word Relay</h1>
+        <p>Give a clue. Find five hidden words in four turns. Play together with 2–4 people.</p>
+      </div>
+      <div class="table-art" aria-hidden="true"></div>
+    </section>
+    <section class="entry-panel" aria-label="Create or join a room">
+      <h2>Get the table together</h2>
+      <form id="entry">
+        <label for="nickname">Nickname</label>
+        <input id="nickname" name="name" required maxlength="20" autocomplete="nickname" value="${esc(name)}">
+        <button class="primary" name="mode" value="create">Create room</button>
+        <div class="entry-join">
+          <label for="room-code">Room code</label>
+          <input id="room-code" name="code" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(code)}">
+          <button class="secondary" name="mode" value="join">Join room</button>
+        </div>
+      </form>
+    </section>
+  </div>`;
+}
+
+function lobbyMarkup(host, invite) {
+  return `<div class="room-layout">
+    <div class="room-heading">
+      <div><p class="kicker">Room <span class="room-code">${esc(room.code)}</span></p><h1>Invite your players</h1></div>
+      <p class="seat-count">${room.players.length} of 4 seats filled</p>
+    </div>
+    <div class="lobby-grid">
+      <section class="panel">
+        <h2>Players</h2>
+        <ul class="roster">${Array.from({ length: 4 }, (_, index) => {
+          const player = room.players[index];
+          return player ? `<li><span aria-hidden="true" class="avatar">${esc([...player.name][0]?.toUpperCase())}</span>
+            <span class="player-name">${esc(player.name)}${player.id === room.me.id ? ' <small>(you)</small>' : ''}</span>
+            <span class="seat-label">${player.id === room.host ? 'Host' : 'Joined'}</span></li>`
+            : '<li class="open-seat"><span class="avatar" aria-hidden="true">＋</span><span>Open seat</span></li>';
+        }).join('')}</ul>
+        <div class="actions lobby-actions">
+          ${host ? `<button class="primary" data-action="start" ${room.players.length < 2 ? 'disabled' : ''}>Deal board</button>` : ''}
+          <button class="quiet" data-action="leave">Leave room</button>
+        </div>
+        <p class="small-copy">${host ? (room.players.length < 2 ? 'Waiting for at least one more player.' : 'Ready when you are.') : 'Waiting for the host to deal.'}</p>
+      </section>
+      <div class="sidebar">
+        <section class="panel">
+          <h2>Share the invitation</h2>
+          <p class="invite-code">${esc(room.code)}</p>
+          <p class="small-copy">Send the link or have players enter this room code.</p>
+          <div class="invite-row">
+            <input id="invite" class="invite" aria-label="Invitation link" readonly value="${esc(invite.href)}">
+            <button class="secondary" data-action="copy">Copy invite</button>
+          </div>
+        </section>
+        ${voiceControls()}
+      </div>
+    </div>
+    <details class="rules"><summary>How to play</summary>
+      <p>One player guides each board. The guide gives a word and the number of targets it points to. Everyone else discusses the clue and guesses together. A decoy or pass ends the turn. The guide changes on the next board.</p>
+    </details>
+  </div>`;
+}
+
+function tileMarkup(tile, guessing) {
+  const label = tile.checked ? (tile.target ? 'Found' : 'Decoy') : tile.target ? 'Target' : '';
+  const state = tile.checked ? (tile.target ? 'target found' : 'miss') : tile.target ? 'target unguessed' : '';
+  const symbol = label === 'Found' ? '✓' : label === 'Decoy' ? '×' : '◆';
+  return `<button class="tile ${state}" data-word="${esc(tile.word)}" ${!guessing || tile.checked ? 'disabled' : ''}>
+    <span class="tile-word">${esc(tile.word)}</span>${label ? `<small><span aria-hidden="true">${symbol}</span> ${label}</small>` : ''}
+  </button>`;
+}
+
+function boardMarkup(host) {
+  const relay = room.relay;
+  const guide = room.players.find(player => player.id === relay.guide);
+  const guiding = guide.id === room.me.id;
+  const finished = ['won', 'lost'].includes(room.phase);
+  const guessing = !guiding && room.phase === 'guess';
+  const last = relay.last?.word ? `${relay.last.word} was ${relay.last.type === 'target' ? 'a target' : 'a decoy'}.` :
+    relay.last?.type === 'pass' ? 'The group passed.' : '';
+  const status = finished ? (room.phase === 'won' ? 'You found all five words.' : 'You ran out of clues.') :
+    room.phase === 'guess' ? (guiding ? 'Your teammates are guessing.' : `${relay.remaining} ${relay.remaining === 1 ? 'guess' : 'guesses'} left this turn.`) :
+    guiding ? 'Give a one-word clue for one or more highlighted targets.' : `Waiting for ${guide.name} to give a clue.`;
+  const targetsFound = 5 - relay.targetsLeft;
+  const clue = room.phase === 'guess' ? `<div class="clue">
+    <div><span class="kicker">Current clue</span><strong>${esc(relay.clue.word)}</strong></div>
+    <span class="clue-count"><b>${relay.clue.count}</b> ${relay.clue.count === 1 ? 'target' : 'targets'}</span>
+  </div>` : '';
+  return `<div class="room-layout">
+    <div class="room-heading">
+      <div><p class="kicker">Room <span class="room-code">${esc(room.code)}</span></p>
+      <h1>Board ${room.round}</h1></div>
+      <div class="board-progress">
+        <span>Clue ${relay.turn} of ${relay.turns}</span>
+        <span class="progress-dots" aria-hidden="true">${Array.from({ length: 5 }, (_, index) =>
+          `<i class="${index < targetsFound ? 'filled' : ''}"></i>`).join('')}</span>
+        <span>${targetsFound} of 5 found</span>
+      </div>
+    </div>
+    <div class="play-grid">
+      <section class="game-board" aria-label="Word board">
+        ${clue}
+        <div class="board-status ${finished ? 'finished' : ''}">
+          <p class="guide-name">Guide <strong>${esc(guide.name)}${guiding ? ' (you)' : ''}</strong></p>
+          <p id="game-status" role="status" tabindex="-1">${last ? `<strong>${esc(last)}</strong> ` : ''}${esc(status)}</p>
+        </div>
+        <div class="board">${relay.tiles.map(tile => tileMarkup(tile, guessing)).join('')}</div>
+        ${guiding && room.phase === 'clue' ? `<form id="clue-form" class="clue-form">
+          <div class="clue-input"><label for="clue">One-word clue</label><input id="clue" name="clue" required maxlength="32" autocomplete="off"></div>
+          <div><label for="count">Linked targets</label><select id="count" name="count">${Array.from({ length: relay.targetsLeft }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div>
+          <button class="primary">Give clue</button></form>` : ''}
+        <div class="actions board-actions">
+          ${guessing ? '<button class="secondary" data-action="pass">Pass remaining guesses</button>' : ''}
+          ${finished && host ? '<button class="primary" data-action="next">Deal next board</button>' : ''}
+          ${host ? '<button class="quiet" data-action="lobby">Return to lobby</button>' : ''}
+        </div>
+      </section>
+      <aside class="sidebar" aria-label="Your group">
+        ${voiceControls()}
+        <section class="panel table-panel"><h2>At the table</h2><p>${room.players.map(p => esc(p.name)).join(', ')}</p></section>
+      </aside>
+    </div>
+  </div>`;
+}
+
 function render() {
   const focus = document.activeElement;
+  const within = root.contains(focus);
+  const selection = within && focus.tagName === 'INPUT' && focus.selectionStart !== null
+    ? [focus.selectionStart, focus.selectionEnd, focus.selectionDirection] : null;
   const oldDraft = root.querySelector('#clue')?.value;
   const oldCount = root.querySelector('#count')?.value;
+  const entry = root.querySelector('#entry');
+  const oldName = entry?.elements.namedItem('name').value;
+  const oldCode = entry?.elements.namedItem('code').value;
+  if (!room) root.innerHTML = entryMarkup();
+  else if (room.phase === 'lobby') {
+    const invite = new URL(location.pathname, location.origin);
+    invite.searchParams.set('room', room.code);
+    root.innerHTML = lobbyMarkup(room.host === room.me.id, invite);
+  } else root.innerHTML = boardMarkup(room.host === room.me.id);
   if (!room) {
-    root.innerHTML = `<p>Find five hidden words in four clue turns. Play with 2–4 people, with optional in-room voice.</p>
-      <form id="entry">
-        <label>Nickname<input name="name" required maxlength="20" value="${esc(name)}"></label>
-        <button name="mode" value="create">Create room</button>
-        <label>Room code<input name="code" maxlength="6" autocapitalize="characters" value="${esc(code)}"></label>
-        <button name="mode" value="join">Join room</button>
-      </form>`;
-    return;
-  }
-  const host = room.host === room.me.id;
-  const invite = new URL(location.pathname, location.origin);
-  invite.searchParams.set('room', room.code);
-  const controls = `<p>Room <strong>${room.code}</strong> · ${room.players.map(p => esc(p.name)).join(', ')}</p>
-    <div id="relay-voice" class="controls"><span></span>
-      <button data-action="voice-toggle">Join voice</button><button data-action="voice-mute" hidden>Mute</button>
-    </div>`;
-  if (room.phase === 'lobby') {
-    root.innerHTML = controls + `<h2>Invite your players</h2><p>${room.players.length} of 4 seats filled</p>
-      <p>One player guides each board. The guide gives a clue and a number, then listens while the group discusses and guesses. A decoy or pass ends the turn.</p>
-      <label>Invitation link<input class="invite" readonly value="${esc(invite.href)}"></label>
-      <div class="controls"><button data-action="copy">Copy invite</button>
-      ${host ? `<button data-action="start" ${room.players.length < 2 ? 'disabled' : ''}>Deal board</button>` : '<span>Waiting for the host to deal.</span>'}
-      <button data-action="leave">Leave room</button></div>`;
-  } else {
-    const relay = room.relay;
-    const guide = room.players.find(p => p.id === relay.guide);
-    const guiding = guide.id === room.me.id;
-    const finished = ['won', 'lost'].includes(room.phase);
-    const guessing = !guiding && room.phase === 'guess';
-    const last = relay.last?.word ? `${relay.last.word} was ${relay.last.type === 'target' ? 'a target' : 'a decoy'}.` :
-      relay.last?.type === 'pass' ? 'The group passed.' : '';
-    const status = finished ? (room.phase === 'won' ? 'You found all five words.' : 'You ran out of clues.') :
-      room.phase === 'guess' ? (guiding ? 'Your teammates are guessing.' : `Discuss the clue, then select a word. ${relay.remaining} guesses left this turn.`) :
-      guiding ? 'Give a one-word clue for one or more highlighted targets.' : `Waiting for ${esc(guide.name)} to give a clue.`;
-    root.innerHTML = controls + `<h2>Board ${room.round} · Clue ${relay.turn} of ${relay.turns}</h2>
-      <p>Guide: ${esc(guide.name)}${guiding ? ' (you)' : ''} · ${relay.targetsLeft} targets left</p>
-      <p role="status">${last} ${status}</p>
-      ${room.phase === 'guess' ? `<p class="clue"><strong>${esc(relay.clue.word)}</strong> · ${relay.clue.count}</p>` : ''}
-      <div class="board">${relay.tiles.map(tile => {
-        const label = tile.checked ? (tile.target ? 'Found' : 'Decoy') : tile.target ? 'Target' : '';
-        return `<button class="tile ${tile.target ? 'target' : tile.checked ? 'miss' : ''}" data-word="${tile.word}"
-          ${!guessing || tile.checked ? 'disabled' : ''}>${tile.word}${label ? `<small>${label}</small>` : ''}</button>`;
-      }).join('')}</div>
-      ${guiding && room.phase === 'clue' ? `<form id="clue-form">
-        <label>One-word clue<input id="clue" name="clue" required maxlength="32" autocomplete="off"></label>
-        <label>Linked targets<select id="count" name="count">${Array.from({ length: relay.targetsLeft }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></label>
-        <button>Give clue</button></form>` : ''}
-      <div class="controls">
-        ${guessing ? '<button data-action="pass">Pass remaining guesses</button>' : ''}
-        ${finished && host ? '<button data-action="next">Deal next board</button>' : ''}
-        ${host ? '<button data-action="lobby">Return to lobby</button>' : ''}
-      </div>`;
+    if (oldName !== undefined) root.querySelector('#nickname').value = oldName;
+    if (oldCode !== undefined) root.querySelector('#room-code').value = oldCode;
   }
   const input = root.querySelector('#clue');
+  const count = root.querySelector('#count');
   if (input && oldDraft !== undefined) input.value = oldDraft;
-  if (input && oldCount) root.querySelector('#count').value = oldCount;
-  if (focus?.id) document.getElementById(focus.id)?.focus();
+  if (count && oldCount <= count.options.length && oldCount) count.value = oldCount;
   renderVoice();
+  if (!within) return;
+  const replacement = focus.id ? document.getElementById(focus.id) :
+    [...root.querySelectorAll('button')].find(button =>
+      (focus.dataset.action && focus.dataset.action === button.dataset.action) ||
+      (focus.dataset.word && focus.dataset.word === button.dataset.word) ||
+      (focus.name && focus.name === button.name && focus.value === button.value));
+  const next = replacement && !replacement.disabled && !replacement.hidden ? replacement :
+    focus.dataset.word ? root.querySelector('.tile:not(:disabled)') || root.querySelector('#game-status') :
+    root.querySelector('#game-status');
+  next?.focus({ preventScroll: true });
+  if (selection && next === replacement && next.tagName === 'INPUT') next.setSelectionRange(...selection);
 }
 
 async function run(action) {
@@ -183,8 +295,15 @@ root.addEventListener('click', event => {
   void run(async () => {
     if (word) await send('guess', { word });
     else if (action === 'copy') {
-      await navigator.clipboard.writeText(root.querySelector('.invite').value);
-      notice.textContent = 'Invitation copied.';
+      const invite = root.querySelector('.invite');
+      try {
+        await navigator.clipboard.writeText(invite.value);
+        notice.textContent = 'Invitation copied.';
+      } catch {
+        invite.focus();
+        invite.select();
+        notice.textContent = 'Select and copy the invitation link.';
+      }
     } else if (action) await send(action);
   });
 });

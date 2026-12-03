@@ -1,12 +1,6 @@
-const relayWords = [
-  'ANCHOR', 'APRON', 'BADGER', 'BALLOON', 'BARK', 'BELL', 'BLANKET', 'BRIDGE',
-  'BUTTON', 'CANDLE', 'CANOE', 'CASTLE', 'CHALK', 'CHERRY', 'CLOUD', 'COMET',
-  'CORAL', 'CROWN', 'DRUM', 'ECHO', 'FALCON', 'FERRY', 'FLUTE', 'FOREST',
-  'FOSSIL', 'GLOVE', 'HARBOR', 'HONEY', 'ISLAND', 'KETTLE', 'KITE', 'LANTERN',
-  'LEMON', 'MAP', 'MARBLE', 'MIRROR', 'MOON', 'NEEDLE', 'ORCHARD', 'PEARL',
-  'PIANO', 'POCKET', 'RIBBON', 'RIVER', 'ROCKET', 'SADDLE', 'SHELL', 'SNOW',
-  'SPARK', 'TELESCOPE', 'THIMBLE', 'THREAD', 'TOWER', 'TUNNEL', 'WAGON', 'WAVE',
-];
+import { relayWordGroups } from './relay-words.js';
+
+const relayBoardSize = 16;
 const relayTurns = 4;
 const relayTargetCount = 5;
 
@@ -21,7 +15,14 @@ function relayShuffle(items) {
 }
 
 export function dealRelay(room) {
-  const words = relayShuffle(relayWords).slice(0, 16);
+  const previousWords = new Set(room.relay?.tiles?.map(tile => tile.word));
+  // Two candidates per theme keep the board varied. Targets are then drawn from
+  // the board independently, so themes do not affect the chance of being a target.
+  const candidates = relayWordGroups.flatMap(group => {
+    const fresh = group.filter(word => !previousWords.has(word));
+    return relayShuffle(fresh).slice(0, 2);
+  });
+  const words = relayShuffle(candidates).slice(0, relayBoardSize);
   const targets = new Set(relayShuffle(words).slice(0, relayTargetCount));
   room.epoch++;
   room.phase = 'clue';

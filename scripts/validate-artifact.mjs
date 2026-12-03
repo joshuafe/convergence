@@ -38,10 +38,12 @@ assert.equal(relayRedirect.headers.get("Location"), "https://example.test/relay/
 const parallaxRedirect = await workerModule.default.fetch(new Request("https://example.test/parallax?room=ABC234"), {});
 assert.equal(parallaxRedirect.status, 302);
 assert.equal(parallaxRedirect.headers.get("Location"), "https://example.test/parallax/?room=ABC234");
-const cityArt = await workerModule.default.fetch(new Request("https://example.test/parallax/assets/city.webp"), {});
-assert.equal(cityArt.status, 200);
-assert.equal(cityArt.headers.get("Content-Type"), "image/webp");
-assert(Buffer.from(await cityArt.arrayBuffer()).equals(await readFile(resolve(projectRoot, "web/parallax/assets/city.webp"))));
+for (const path of ["/parallax/assets/city.webp", "/relay/assets/table.webp"]) {
+  const image = await workerModule.default.fetch(new Request("https://example.test" + path), {});
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("Content-Type"), "image/webp");
+  assert(Buffer.from(await image.arrayBuffer()).equals(await readFile(resolve(projectRoot, "web" + path))));
+}
 console.log("Original game, Translation Lab, Word Relay, and Project Parallax assets and routes are valid");
 
 const walkthrough = await workerModule.default.fetch(new Request("https://example.test/lab/watch.html"), {});

@@ -30,6 +30,8 @@ Run `npm run dev`, then open `http://127.0.0.1:4173/relay/`. Create a room and s
 
 Word Relay supports exactly two, three, or four players. Each board has sixteen words and five hidden targets. The guide sees the targets and gives a one-word clue plus the number of targets it links. Everyone else discusses and guesses together. A decoy, a pass, or using the clue's full guess allowance ends the turn. The team has four clues to find all five targets, with no timer. The guide rotates when the host deals a new board.
 
+The word bank is hand-curated for family play, with familiar concrete words, words with several everyday meanings, and a few stretch words. The server mixes topics on each board and skips the previous board's words when it deals again. The groups control variety and stay off the board.
+
 Select **Join voice** to talk and grant microphone access when prompted. **Mute** keeps you in the voice call. Voice uses direct WebRTC connections with STUN. Some networks require a TURN relay for voice to connect. Rooms and moves use the existing room service.
 
 ## Try it with your family

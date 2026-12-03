@@ -19,7 +19,7 @@ async function collect(dir = '') {
 }
 await collect();
 const parts = await Promise.all([
-  'puzzles.js', 'relay.js', 'game.js', 'parallax-engine.js', 'parallax.js', 'api.js', 'index.js',
+  'puzzles.js', 'relay-words.js', 'relay.js', 'game.js', 'parallax-engine.js', 'parallax.js', 'api.js', 'index.js',
 ].map(file => readFile('worker/' + file, 'utf8')));
 await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+parts.map(s=>s.replace(/^import .+;\n/gm,'')).join('\n'));
