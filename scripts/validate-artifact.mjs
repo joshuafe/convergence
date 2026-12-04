@@ -38,7 +38,7 @@ assert.equal(relayRedirect.headers.get("Location"), "https://example.test/relay/
 const parallaxRedirect = await workerModule.default.fetch(new Request("https://example.test/parallax?room=ABC234"), {});
 assert.equal(parallaxRedirect.status, 302);
 assert.equal(parallaxRedirect.headers.get("Location"), "https://example.test/parallax/?room=ABC234");
-for (const path of ["/parallax/assets/city.webp", "/relay/assets/table.webp", "/relay/assets/walnut.webp", "/relay/assets/coast-hero.webp", "/relay/assets/coast-clue.webp"]) {
+for (const path of ["/parallax/assets/city.webp", "/relay/assets/table.webp", "/relay/assets/walnut.webp", "/relay/assets/coast-hero.webp", "/relay/assets/coast-clue.webp", "/relay/assets/library-entry.webp", "/relay/assets/library-play.webp"]) {
   const image = await workerModule.default.fetch(new Request("https://example.test" + path), {});
   assert.equal(image.status, 200);
   assert.equal(image.headers.get("Content-Type"), "image/webp");

@@ -43,6 +43,8 @@ function accept(data) {
       dealt: newBoard && room.phase === 'clue' && room.relay.step === 0,
       arriving: newMove && previous.phase === 'clue' && room.phase === 'guess',
       revealed: newMove ? room.relay?.last?.word : undefined,
+      earned: newMove && (room.relay?.sweep ?? 0) > (previous.relay?.sweep ?? 0),
+      shuffled: newMove && room.relay?.tiles.some((tile, index) => tile.word !== previous.relay?.tiles[index]?.word),
     });
   }
   voice.sync(room);
@@ -159,7 +161,9 @@ function lobbyMarkup(host, invite) {
       </div>
     </div>
     <details class="rules"><summary>How to play</summary>
-      <p>The guide gives a clue of one or two words and says how many targets it links. Aim for at least two targets before the final clue. If one target remains when a turn ends, the next clue is your last. A decoy or pass ends the turn.</p>
+      <p>The guide gives a clue of one or two words and says how many targets it links. Aim for at least two targets before the final clue. If you need one more target when a turn ends, the next clue is your last. A decoy or pass ends the turn.</p>
+      <p>Clues can use question marks, commas, exclamation points, periods, and hyphens. Find all the targets on a clue of three or more to earn a gold seal and three points for every player.</p>
+      <p>The cards shuffle after every guess. Guessed cards are replaced between clues, and some new cards can be targets.</p>
     </details>
   </div>`;
 }
@@ -173,7 +177,7 @@ function tileMarkup(tile, guessing, revealed) {
   </button>`;
 }
 
-function boardMarkup(host, { dealt, arriving, revealed }) {
+function boardMarkup(host, { dealt, arriving, revealed, earned, shuffled }) {
   const relay = room.relay;
   const guide = room.players.find(player => player.id === relay.guide);
   const guiding = guide.id === room.me.id;
@@ -183,9 +187,9 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
   const minimum = relay.minimumTargets ?? 1;
   const last = relay.last?.word ? `${relay.last.word} was ${relay.last.type === 'target' ? 'a target' : 'a decoy'}.` :
     relay.last?.type === 'pass' ? 'The group passed.' : '';
-  const status = finished ? (room.phase === 'won' ? 'You found all five words.' : 'You ran out of clues.') :
+  const status = finished ? (room.phase === 'won' ? 'You found five targets.' : 'You ran out of clues.') :
     room.phase === 'guess' ? (guiding ? 'Your teammates are guessing.' : `${relay.remaining} ${relay.remaining === 1 ? 'guess' : 'guesses'} left this turn.`) :
-    guiding ? (finalClue ? 'Use your final clue to reach the remaining targets.' : 'Link at least two highlighted targets.') : `Waiting for ${guide.name} to give a clue.`;
+    guiding ? (finalClue ? 'Use your final clue to find the targets you still need.' : 'Link at least two highlighted targets.') : `Waiting for ${guide.name} to give a clue.`;
   const targetsFound = 5 - relay.targetsLeft;
   const clue = room.phase === 'guess' ? `<div class="clue-dock">
     <div class="clue clue-live${arriving ? ' clue-arriving' : ''}">
@@ -193,7 +197,7 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
       <span class="clue-count"><b>${relay.clue.count}</b> ${relay.clue.count === 1 ? 'target' : 'targets'}</span>
     </div>
   </div>` : '';
-  return `<div class="room-layout">
+  return `<div class="room-layout playing">
     <div class="room-heading">
       <div><p class="kicker">Room <span class="room-code">${esc(room.code)}</span></p>
       <h1>Board ${room.round}</h1></div>
@@ -206,6 +210,7 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
             <span class="progress-dots" aria-hidden="true">${Array.from({ length: 5 }, (_, index) =>
               `<i class="${index < targetsFound ? 'filled' : ''}"></i>`).join('')}</span>
             <span>${targetsFound} of 5 found</span>
+            ${relay.sweep ? `<span class="sweep-seal${earned ? ' earned' : ''}">${relay.sweep}-card sweep · +${relay.sweepBonus} each</span>` : ''}
           </div>
           ${clue}
         </div>
@@ -213,7 +218,7 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
           <p class="guide-name">Guide <strong>${esc(guide.name)}${guiding ? ' (you)' : ''}</strong></p>
           <p id="game-status" tabindex="-1">${last ? `<strong>${esc(last)}</strong> ` : ''}${esc(status)}</p>
         </div>
-        <div class="board${dealt ? ' dealing' : ''}">${relay.tiles.map(tile => tileMarkup(tile, guessing, tile.word === revealed)).join('')}</div>
+        <div class="board${dealt ? ' dealing' : ''}${shuffled ? ' reshuffling' : ''}">${relay.tiles.map(tile => tileMarkup(tile, guessing, tile.word === revealed)).join('')}</div>
         ${guiding && room.phase === 'clue' ? `<form id="clue-form" class="clue-form">
           <div class="clue-input"><label for="clue">Clue (1–2 words)</label><input id="clue" name="clue" required maxlength="32" autocomplete="off"></div>
           <div><label for="count">Linked targets</label><select id="count" name="count">${Array.from({ length: relay.targetsLeft - minimum + 1 }, (_, i) => `<option>${i + minimum}</option>`).join('')}</select></div>
@@ -226,7 +231,7 @@ function boardMarkup(host, { dealt, arriving, revealed }) {
       </section>
       <aside class="sidebar" aria-label="Your group">
         ${voiceControls()}
-        <section class="panel table-panel"><h2>At the table</h2><p>${room.players.map(p => esc(p.name)).join(', ')}</p></section>
+        <section class="panel table-panel"><h2>Bonus points</h2><p>${room.players.map(p => `${esc(p.name)} <strong>${p.bonusPoints ?? 0}</strong>`).join(' · ')}</p></section>
       </aside>
     </div>
   </div>`;
@@ -242,7 +247,7 @@ function render(effects = {}) {
   const entry = root.querySelector('#entry');
   const oldName = entry?.elements.namedItem('name').value;
   const oldCode = entry?.elements.namedItem('code').value;
-  document.body.dataset.scene = room ? 'coast' : 'terrace';
+  document.body.dataset.scene = room ? 'library' : 'entry';
   document.body.dataset.turn = room?.relay?.turn ?? 1;
   if (!room) root.innerHTML = entryMarkup();
   else if (room.phase === 'lobby') {
@@ -260,7 +265,8 @@ function render(effects = {}) {
   if (count && [...count.options].some(option => option.value === oldCount)) count.value = oldCount;
   const status = root.querySelector('#game-status')?.textContent;
   const activeClue = room?.phase === 'guess' ? room.relay.clue : null;
-  const message = [activeClue && `Clue: ${activeClue.word}, ${activeClue.count} ${activeClue.count === 1 ? 'target' : 'targets'}.`, status].filter(Boolean).join(' ');
+  const message = [activeClue && `Clue: ${activeClue.word}, ${activeClue.count} ${activeClue.count === 1 ? 'target' : 'targets'}.`, status,
+    effects.earned && `${room.relay.sweep}-card sweep. ${room.relay.sweepBonus} bonus points earned by every player.`].filter(Boolean).join(' ');
   if (announcement && announcement.textContent !== message) announcement.textContent = message;
   if (!within) return;
   const replacement = focus.id ? document.getElementById(focus.id) :

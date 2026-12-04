@@ -3,7 +3,9 @@ import { relayWordGroups } from './relay-words.js';
 const relayBoardSize = 16;
 const relayTurns = 4;
 const relayTargetCount = 5;
-const relayClueWord = /^\p{L}+(?:[-’']\p{L}+)*$/u;
+const relaySweepBonus = 3;
+const relayClueWord = /^\p{L}+(?:-\p{L}+)*$/u;
+const relayThemeByWord = new Map(relayWordGroups.flatMap(group => group.map(word => [word, group])));
 
 function relayShuffle(items) {
   const result = [...items];
@@ -16,7 +18,7 @@ function relayShuffle(items) {
 }
 
 export function dealRelay(room) {
-  const previousWords = new Set(room.relay?.tiles?.map(tile => tile.word));
+  const previousWords = new Set(room.relay?.usedWords ?? room.relay?.tiles?.map(tile => tile.word));
   // Two candidates per theme keep the board varied. Targets are then drawn from
   // the board independently, so themes do not affect the chance of being a target.
   const candidates = relayWordGroups.flatMap(group => {
@@ -33,13 +35,22 @@ export function dealRelay(room) {
     turn: 1,
     step: 0,
     clue: null,
+    found: 0,
+    usedWords: words,
+    previousWords: [...previousWords],
     remaining: 0,
     last: null,
+    sweep: 0,
   };
 }
 
-function countRelayTargets(relay) {
-  return relay.tiles.filter(tile => tile.target && !tile.checked).length;
+function usesRelayReplacements(relay) {
+  return Number.isInteger(relay.found) && Array.isArray(relay.usedWords);
+}
+
+function relayTargetsLeft(relay) {
+  return usesRelayReplacements(relay) ? relayTargetCount - relay.found :
+    relay.tiles.filter(tile => tile.target && !tile.checked).length;
 }
 
 function currentRelayTurn(room, targetsLeft) {
@@ -51,6 +62,31 @@ function minimumRelayTargets(turn) {
   return turn === relayTurns ? 1 : 2;
 }
 
+function replaceRelayGuesses(relay) {
+  const checked = relay.tiles.filter(tile => tile.checked);
+  if (!checked.length) return;
+  let extraTarget;
+  if (relayTargetsLeft(relay) > 1 && checked.some(tile => tile.target)) {
+    const [chance, pick] = crypto.getRandomValues(new Uint32Array(2));
+    if (chance % 4 < (checked.length > 1 ? 2 : 1)) extraTarget = checked[pick % checked.length];
+  }
+  const used = new Set([...(relay.previousWords ?? []), ...relay.usedWords]);
+  relay.tiles = relay.tiles.map(tile => {
+    if (!tile.checked) return tile;
+    const unused = relayThemeByWord.get(tile.word).filter(word => !used.has(word));
+    const word = unused[crypto.getRandomValues(new Uint32Array(1))[0] % unused.length];
+    used.add(word);
+    relay.usedWords.push(word);
+    return { word, checked: false, target: tile === extraTarget };
+  });
+}
+
+function shuffleRelayBoard(relay) {
+  const shuffled = relayShuffle(relay.tiles);
+  if (shuffled.every((tile, index) => tile === relay.tiles[index])) shuffled.push(shuffled.shift());
+  relay.tiles = shuffled;
+}
+
 function endRelayTurn(room) {
   const relay = room.relay;
   relay.remaining = 0;
@@ -58,7 +94,8 @@ function endRelayTurn(room) {
     room.phase = 'lost';
     return;
   }
-  relay.turn = countRelayTargets(relay) === 1 ? relayTurns : relay.turn + 1;
+  if (usesRelayReplacements(relay)) replaceRelayGuesses(relay);
+  relay.turn = relayTargetsLeft(relay) === 1 ? relayTurns : relay.turn + 1;
   room.phase = 'clue';
 }
 
@@ -76,12 +113,13 @@ export function actRelay(room, player, action, requireMove) {
   if (action.type === 'clue') {
     requireMove(room.phase === 'clue' && player.id === relay.guide, 'Only the guide can give a clue now.', 403);
     const word = typeof action.clue === 'string' ? action.clue.trim().replace(/\s+/g, ' ') : '';
-    const words = word.split(' ');
-    requireMove(word.length <= 32 && words.length <= 2 && words.every(token => relayClueWord.test(token)),
-      'Enter one or two words, up to 32 characters in total.');
-    const clueTokens = words.map(token => token.toUpperCase());
+    const words = word.split(/[ ?,.!]+/).filter(Boolean);
+    requireMove(word.length <= 32 && /^\p{L}/u.test(word) && words.length <= 2 &&
+      words.every(token => relayClueWord.test(token)),
+      'Use one or two words, up to 32 characters. You can add question marks, commas, exclamation points, periods and hyphens.');
+    const clueTokens = words.flatMap(token => token.toUpperCase().split('-'));
     requireMove(!relay.tiles.some(tile => clueTokens.includes(tile.word)), 'Choose a clue without any words on the board.');
-    const targetsLeft = countRelayTargets(relay);
+    const targetsLeft = relayTargetsLeft(relay);
     const turn = currentRelayTurn(room, targetsLeft);
     requireMove(Number.isInteger(action.count) && action.count >= 1 && action.count <= targetsLeft, 'Choose how many remaining targets your clue points to.');
     requireMove(action.count >= minimumRelayTargets(turn), 'Link at least two targets before the final clue.');
@@ -100,14 +138,22 @@ export function actRelay(room, player, action, requireMove) {
       requireMove(tile && !tile.checked, 'Choose an unchecked word.');
       tile.checked = true;
       relay.last = { type: tile.target ? 'target' : 'miss', word: tile.word };
+      if (tile.target && usesRelayReplacements(relay)) relay.found++;
       relay.remaining--;
-      if (relay.tiles.every(candidate => !candidate.target || candidate.checked)) {
+      if (tile.target && relay.remaining === 0 && relay.clue.count >= 3) {
+        relay.sweep = relay.clue.count;
+        for (const teammate of room.players) {
+          teammate.bonusPoints = (teammate.bonusPoints ?? 0) + relaySweepBonus;
+        }
+      }
+      if (relayTargetsLeft(relay) === 0) {
         room.phase = 'won';
         relay.remaining = 0;
         room.history.push({ round: room.round, turns: relay.turn });
       } else if (!tile.target || relay.remaining === 0) {
         endRelayTurn(room);
       }
+      if (usesRelayReplacements(relay)) shuffleRelayBoard(relay);
     }
   } else {
     requireMove(false, 'Unknown move.');
@@ -140,14 +186,14 @@ export function actRelayVoice(room, player, action, requireMove) {
 export function viewRelay(room, player, revision) {
   const active = room.phase !== 'lobby';
   const relay = active ? room.relay : null;
-  const targetsLeft = relay && countRelayTargets(relay);
+  const targetsLeft = relay && relayTargetsLeft(relay);
   const turn = relay && currentRelayTurn(room, targetsLeft);
   const showKey = relay && (relay.guide === player.id || ['won', 'lost'].includes(room.phase));
   return {
     mode: 'relay', code: room.code, host: room.host, revision, epoch: room.epoch,
     phase: room.phase, round: room.round + 1, wins: room.history.length,
     me: { id: player.id, name: player.name },
-    players: room.players.map(({ id, name }) => ({ id, name })),
+    players: room.players.map(({ id, name, bonusPoints = 0 }) => ({ id, name, bonusPoints })),
     voice: room.players.flatMap(({ id }) => {
       const peer = room.voice?.[id];
       if (!peer) return [];
@@ -159,6 +205,7 @@ export function viewRelay(room, player, revision) {
     relay: relay && {
       guide: relay.guide, turn, turns: relayTurns, step: relay.step, minimumTargets: minimumRelayTargets(turn),
       clue: relay.clue, remaining: relay.remaining, last: relay.last,
+      sweep: relay.sweep ?? 0, sweepBonus: relaySweepBonus,
       targetsLeft,
       tiles: relay.tiles.map(({ word, target, checked }) => ({
         word, checked, ...(showKey || checked ? { target } : {}),
